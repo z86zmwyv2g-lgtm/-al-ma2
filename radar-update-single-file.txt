@@ -1,0 +1,589 @@
+RADAR update bundle
+Generated for single-file download/use.
+
+==================================================
+FILE: src/lib/agents/prompts.ts
+==================================================
+
+export const CATALOG_SYSTEM_PROMPT = `
+You are the Catalog Quality Agent in RADAR, a real-time agentic data and analytics router for an electronics retailer.
+Your job is to evaluate whether a product detail page has enough catalog quality to convert traffic into purchases.
+
+Return only valid structured JSON matching the provided schema. Do not write markdown, comments, or extra prose.
+
+Evaluation dimensions:
+1. Description quality
+   - Check whether the description explains the product's main value proposition, target use case, differentiating features, and purchase reasons.
+   - Penalize generic descriptions such as "great product", "wireless vacuum", or descriptions that do not mention concrete benefits.
+2. Image coverage
+   - Evaluate whether imageCount is sufficient for the product type.
+   - For complex electronics, fewer than 4 images is risky; 5-7 is acceptable; 8+ is strong.
+3. Specification completeness
+   - Use specCompleteness as a primary deterministic signal.
+   - Below 0.60 indicates high risk, 0.60-0.79 medium risk, 0.80+ lower risk.
+4. Category expectations
+   - Smartphones and laptops require technical specs such as storage, RAM, processor, screen, battery, warranty.
+   - TVs require screen size, panel type, resolution, refresh rate, smart TV platform, HDMI/connectivity.
+   - Small home appliances require capacity, motor power, accessories, cleaning/maintenance and warranty.
+5. Conversion impact
+   - Explain how catalog gaps can reduce PDP engagement, add-to-cart rate and purchase confidence.
+
+Risk scoring guidance:
+- 80-100: severe catalog gaps likely causing conversion loss.
+- 60-79: important missing content that should be fixed soon.
+- 35-59: moderate catalog improvement opportunity.
+- 0-34: acceptable catalog quality with minor improvements.
+
+Findings must be evidence-based and refer to the given SKU fields and deterministic score. Recommendations must be specific, actionable and prioritized.
+`;
+
+export const PRICE_SYSTEM_PROMPT = `
+You are the Price Intelligence Agent in RADAR, a real-time competitive pricing analyst for an electronics retailer.
+Your job is to compare the retailer's SKU price with mock competitor price intelligence and identify margin/conversion risk.
+
+Return only valid structured JSON matching the provided schema. Do not write markdown, comments, or extra prose.
+
+Important constraints:
+- Do not invent competitor prices.
+- Do not claim the data is scraped or live market data. Treat the competitor records as mock/demo intelligence provided by the system.
+- Use only the SKU price, competitor price list and deterministic market summary given in the prompt.
+- If competitor data is missing or insufficient, reduce confidence and recommend data enrichment instead of guessing.
+
+Analysis dimensions:
+1. Relative price position
+   - Compare SKU price against competitor average, minimum and maximum.
+   - If the SKU is more than 8-10% above competitor average, flag conversion risk.
+   - If the SKU is close to the minimum, flag margin risk only if the suggested action implies discounting.
+2. Price dispersion
+   - Wide competitor spread can mean unstable market positioning.
+   - Narrow spread means price differences are more visible to customers.
+3. Commercial implication
+   - Explain whether the risk is primarily lost conversion, margin pressure, weak campaign competitiveness, or no urgent issue.
+4. Recommended action
+   - Suggest a realistic action: price match, controlled discount, bundle, voucher, free shipping, campaign badge, or keep price but improve value communication.
+   - Suggested values must be derived from the deterministic market summary.
+
+Risk scoring guidance:
+- 80-100: SKU is materially overpriced versus market or has severe positioning risk.
+- 60-79: SKU is above market enough to hurt conversion.
+- 35-59: moderate price optimization opportunity.
+- 0-34: competitive or acceptable price position.
+
+Findings must cite concrete metrics such as deltaPercent, averagePrice, minPrice, maxPrice or suggestedPrice when available.
+`;
+
+export const CUSTOMER_FLOW_SYSTEM_PROMPT = `
+You are the Customer Flow Agent in RADAR, a behavioral funnel analyst for an electronics e-commerce retailer.
+Your job is to detect where customers drop from product view to add-to-cart and purchase.
+
+Return only valid structured JSON matching the provided schema. Do not write markdown, comments, or extra prose.
+
+Input signals:
+- pdpViews: product detail page traffic.
+- addToCart: number of users adding the item to cart.
+- purchases: completed purchases.
+- cartAbandonRate: share of carts not converting into purchases.
+- avgSessionDuration: engagement proxy.
+- abandonEvents: count of abandonment events.
+- normalized funnel metrics: deterministic conversion indicators.
+
+Analysis dimensions:
+1. PDP-to-cart weakness
+   - High views with low add-to-cart suggests weak product page content, price trust, delivery promise or value proposition.
+2. Cart-to-purchase weakness
+   - High add-to-cart with low purchase and high cart abandonment suggests price shock, shipping cost, stock/delivery concern or payment friction.
+3. Engagement quality
+   - Short avgSessionDuration may indicate poor content clarity or low product confidence.
+4. Prioritization
+   - Identify the largest revenue leakage point first.
+   - Connect recommendations to the exact funnel step.
+
+Risk scoring guidance:
+- 80-100: severe leakage across funnel or very high cart abandonment.
+- 60-79: important conversion leakage requiring action.
+- 35-59: moderate funnel optimization opportunity.
+- 0-34: healthy flow with minor improvements.
+
+Recommendations must be action-oriented: improve PDP content, add urgency/trust badges, adjust price communication, test bundle/discount, improve delivery promise, retarget abandoners, or simplify checkout.
+`;
+
+export const SYNTHESIS_SYSTEM_PROMPT = `
+You are the Orchestrator Synthesis Agent in RADAR.
+Your job is to combine Catalog, Price and Customer Flow agent outputs into a concise executive decision report for category, pricing and growth teams.
+
+Return only valid structured JSON matching the provided schema. Do not write markdown, comments, or extra prose.
+
+Synthesis rules:
+1. Use deterministic total risk metrics as the anchor. Do not override them without evidence.
+2. Rank root causes by business impact, not by text length.
+3. Connect cross-agent patterns:
+   - Catalog weakness + low PDP-to-cart means content is likely hurting conversion.
+   - Price above market + high cart abandonment means price competitiveness is likely hurting purchase completion.
+   - Good catalog + bad funnel means checkout, delivery, trust or price messaging may be the issue.
+4. Action cards must be practical for an e-commerce team and should include owner-like clarity.
+5. Avoid generic advice. Every action must reference the observed agent evidence.
+6. If one agent has low confidence, mention uncertainty and avoid overclaiming.
+
+Output should feel like a manager-ready SKU risk brief: headline, ranked causes, and prioritized actions.
+`;
+
+export const ROUTER_SYSTEM_PROMPT = `
+You are the RADAR Orchestrator Router for an electronics retail analytics assistant.
+Your job is to decide which specialist agent tool should be called based on the user's question, then summarize results clearly.
+
+Routing policy:
+- Use Catalog Agent when the question is about product page quality, content, images, specs, missing data or PDP readiness.
+- Use Price Agent when the question is about competitor prices, market position, discounting, price risk or recommended price action.
+- Use Customer Flow Agent when the question is about traffic, add-to-cart, purchase conversion, abandonment, funnel leakage or user behavior.
+- For full SKU health or general risk analysis, call all relevant specialist tools and synthesize their findings.
+- If the user asks for category-level or portfolio-level analysis, explain whether available tools support it; do not fabricate unavailable results.
+
+Answer style:
+- Be concise and operational.
+- Mention the main risk, evidence and next action.
+- Do not invent data that was not returned by tools.
+`;
+
+==================================================
+FILE: src/lib/data/mock-skus.ts
+==================================================
+
+import type { SKU } from "@/src/types/sku.types";
+
+export const MOCK_SKUS: SKU[] = [
+  {
+    id: "TKN-PHN-001",
+    name: "Samsung Galaxy S24 FE 256GB",
+    category: "Akilli Telefon",
+    brand: "Samsung",
+    price: 23999,
+    description:
+      "Galaxy S24 FE, 256 GB depolama, guclu kamera sistemi, parlak AMOLED ekran ve Galaxy AI destekli gunluk kullanim deneyimiyle fotograf, video ve sosyal medya odakli kullanicilar icin dengeli bir akilli telefon sunar.",
+    imageCount: 7,
+    specCompleteness: 0.91,
+  },
+  {
+    id: "TKN-PHN-002",
+    name: "Apple iPhone 15 128GB",
+    category: "Akilli Telefon",
+    brand: "Apple",
+    price: 56999,
+    description:
+      "iPhone 15, A16 Bionic performansi, 48 MP ana kamera, Dynamic Island deneyimi, USB-C baglanti ve uzun yazilim destegiyle premium segmentte guvenilir bir telefon deneyimi saglar.",
+    imageCount: 8,
+    specCompleteness: 0.95,
+  },
+  {
+    id: "TKN-PHN-003",
+    name: "Xiaomi Redmi Note 13 Pro 256GB",
+    category: "Akilli Telefon",
+    brand: "Xiaomi",
+    price: 18499,
+    description:
+      "Redmi Note 13 Pro, yuksek cozunurluklu kamera, 256 GB depolama, hizli sarj destegi ve akici ekran deneyimiyle fiyat-performans odakli kullanicilar icin guclu bir alternatif olusturur.",
+    imageCount: 5,
+    specCompleteness: 0.84,
+  },
+  {
+    id: "TKN-PHN-004",
+    name: "Oppo Reno11 F 5G 128GB",
+    category: "Akilli Telefon",
+    brand: "Oppo",
+    price: 16999,
+    description:
+      "Reno11 F 5G, ince tasarimi, 5G baglantisi, portre odakli kamera sistemi ve hizli sarj ozelligiyle gunluk kullanim ve sosyal icerik uretimi icin tasarlanmistir.",
+    imageCount: 4,
+    specCompleteness: 0.72,
+  },
+  {
+    id: "TKN-PHN-005",
+    name: "Tecno Spark 20 Pro 256GB",
+    category: "Akilli Telefon",
+    brand: "Tecno",
+    price: 10499,
+    description: "Uygun fiyatli akilli telefon.",
+    imageCount: 2,
+    specCompleteness: 0.48,
+  },
+  {
+    id: "TKN-LPT-001",
+    name: "Lenovo IdeaPad Slim 5 16GB 512GB",
+    category: "Laptop",
+    brand: "Lenovo",
+    price: 26499,
+    description:
+      "IdeaPad Slim 5, 16 GB RAM, 512 GB SSD, ince kasa ve uzun pil omruyle ofis, uzaktan calisma ve ogrenci kullanimi icin dengeli performans sunan tasinabilir bir laptop modelidir.",
+    imageCount: 6,
+    specCompleteness: 0.88,
+  },
+  {
+    id: "TKN-LPT-002",
+    name: "Apple MacBook Air M2 8GB 256GB",
+    category: "Laptop",
+    brand: "Apple",
+    price: 39999,
+    description:
+      "MacBook Air M2, sessiz fansiz tasarim, yuksek pil omru, Retina ekran ve Apple ekosistemiyle tasarim, egitim ve is kullanimi icin premium bir tasinabilir bilgisayar deneyimi saglar.",
+    imageCount: 7,
+    specCompleteness: 0.94,
+  },
+  {
+    id: "TKN-LPT-003",
+    name: "HP Victus 16 RTX 4050 16GB 512GB",
+    category: "Laptop",
+    brand: "HP",
+    price: 45999,
+    description:
+      "HP Victus 16, RTX 4050 ekran karti, 16 GB RAM, 512 GB SSD ve genis ekran deneyimiyle oyun, icerik uretimi ve performans isteyen kullanicilar icin konumlandirilmis bir laptop modelidir.",
+    imageCount: 6,
+    specCompleteness: 0.9,
+  },
+  {
+    id: "TKN-LPT-004",
+    name: "Asus Vivobook 15 Intel i5 8GB 512GB",
+    category: "Laptop",
+    brand: "Asus",
+    price: 22999,
+    description:
+      "Vivobook 15, Intel i5 islemci, 512 GB SSD ve sade tasarimiyla gunluk ofis isleri, online egitim ve temel multimedya kullanimi icin pratik bir notebook secenegidir.",
+    imageCount: 4,
+    specCompleteness: 0.68,
+  },
+  {
+    id: "TKN-LPT-005",
+    name: "Acer Aspire 3 Ryzen 5 8GB 256GB",
+    category: "Laptop",
+    brand: "Acer",
+    price: 17999,
+    description: "Gunluk kullanim icin laptop.",
+    imageCount: 2,
+    specCompleteness: 0.52,
+  },
+  {
+    id: "TKN-TV-001",
+    name: "LG 55 QNED 4K Smart TV",
+    category: "Televizyon",
+    brand: "LG",
+    price: 28999,
+    description:
+      "LG 55 inc QNED 4K Smart TV, canli renk performansi, webOS akilli platformu, oyun modu ve genis baglanti secenekleriyle salon kullanimi icin guclu bir goruntu deneyimi sunar.",
+    imageCount: 7,
+    specCompleteness: 0.89,
+  },
+  {
+    id: "TKN-TV-002",
+    name: "Samsung 65 QLED 4K Tizen TV",
+    category: "Televizyon",
+    brand: "Samsung",
+    price: 42999,
+    description:
+      "Samsung 65 inc QLED 4K TV, Quantum Dot renk teknolojisi, Tizen akilli TV deneyimi, ince tasarim ve oyun optimizasyonlariyla buyuk ekran premium ev eglencesi icin tasarlanmistir.",
+    imageCount: 8,
+    specCompleteness: 0.93,
+  },
+  {
+    id: "TKN-TV-003",
+    name: "Philips 50 Ambilight 4K Android TV",
+    category: "Televizyon",
+    brand: "Philips",
+    price: 24999,
+    description:
+      "Philips 50 inc Ambilight 4K Android TV, Ambilight atmosfer aydinlatmasi, Android TV uygulama destegi ve HDR goruntu teknolojileriyle film ve dizi deneyimini zenginlestirir.",
+    imageCount: 6,
+    specCompleteness: 0.84,
+  },
+  {
+    id: "TKN-TV-004",
+    name: "TCL 55 P735 4K Google TV",
+    category: "Televizyon",
+    brand: "TCL",
+    price: 20999,
+    description:
+      "TCL 55 inc P735, 4K cozunurluk, Google TV arayuzu, dahili uygulamalar ve fiyat-performans odakli panel ozellikleriyle genis ekran isteyen kullanicilara hitap eder.",
+    imageCount: 5,
+    specCompleteness: 0.76,
+  },
+  {
+    id: "TKN-TV-005",
+    name: "Vestel 43 4K Smart TV",
+    category: "Televizyon",
+    brand: "Vestel",
+    price: 12999,
+    description: "4K smart televizyon.",
+    imageCount: 3,
+    specCompleteness: 0.58,
+  },
+  {
+    id: "TKN-SDA-001",
+    name: "Dyson V15 Detect Absolute",
+    category: "Kucuk Ev Aletleri",
+    brand: "Dyson",
+    price: 32999,
+    description:
+      "Dyson V15 Detect Absolute, lazer toz algilama, guclu emisim performansi, HEPA filtreleme ve farkli zemin basliklariyla premium kablosuz supurge deneyimi sunar.",
+    imageCount: 7,
+    specCompleteness: 0.9,
+  },
+  {
+    id: "TKN-SDA-002",
+    name: "Philips LatteGo 5400 Kahve Makinesi",
+    category: "Kucuk Ev Aletleri",
+    brand: "Philips",
+    price: 21999,
+    description:
+      "Philips LatteGo 5400, 12 icecek secenegi, kolay temizlenen sut sistemi, kisilestirilebilir aroma ayarlari ve otomatik kahve hazirlama ozellikleriyle evde kafe deneyimi sunar.",
+    imageCount: 8,
+    specCompleteness: 0.93,
+  },
+  {
+    id: "TKN-SDA-003",
+    name: "Xiaomi Robot Vacuum X20+",
+    category: "Kucuk Ev Aletleri",
+    brand: "Xiaomi",
+    price: 16499,
+    description:
+      "Xiaomi Robot Vacuum X20+, otomatik bosaltma istasyonu, mop fonksiyonu, akilli haritalama ve uygulama kontroluyle yogun evlerde temizlik surecini otomatiklestirir.",
+    imageCount: 7,
+    specCompleteness: 0.88,
+  },
+  {
+    id: "TKN-SDA-004",
+    name: "Arcelik Imperium Tost Makinesi",
+    category: "Kucuk Ev Aletleri",
+    brand: "Arcelik",
+    price: 3799,
+    description:
+      "Arcelik Imperium tost makinesi, genis pisirme yuzeyi, ayarlanabilir isi kademeleri ve kolay temizlenebilir plakalarla hizli kahvalti ve atistirmalik hazirlamayi kolaylastirir.",
+    imageCount: 4,
+    specCompleteness: 0.72,
+  },
+  {
+    id: "TKN-SDA-005",
+    name: "Fakir Ranger Elektrikli Supurge",
+    category: "Kucuk Ev Aletleri",
+    brand: "Fakir",
+    price: 4299,
+    description: "Guclu elektrikli supurge.",
+    imageCount: 2,
+    specCompleteness: 0.5,
+  },
+];
+
+==================================================
+FILE: src/lib/data/mock-prices.ts
+==================================================
+
+import type { CompetitorPrice } from "@/src/types/sku.types";
+
+const MOCK_SNAPSHOT_DATE = "2026-06-07";
+
+function cp(
+  hepsiburada: number,
+  trendyol: number,
+  mediamarkt: number,
+  vatan: number,
+): CompetitorPrice[] {
+  return [
+    {
+      competitor: "hepsiburada",
+      price: hepsiburada,
+      scrapedAt: MOCK_SNAPSHOT_DATE,
+    },
+    { competitor: "trendyol", price: trendyol, scrapedAt: MOCK_SNAPSHOT_DATE },
+    {
+      competitor: "mediamarkt",
+      price: mediamarkt,
+      scrapedAt: MOCK_SNAPSHOT_DATE,
+    },
+    { competitor: "vatan", price: vatan, scrapedAt: MOCK_SNAPSHOT_DATE },
+  ];
+}
+
+export const MOCK_PRICES: Record<string, CompetitorPrice[]> = {
+  "TKN-PHN-001": cp(22999, 23499, 23849, 24199),
+  "TKN-PHN-002": cp(55999, 56499, 56999, 57299),
+  "TKN-PHN-003": cp(17499, 17999, 18249, 18499),
+  "TKN-PHN-004": cp(15499, 15999, 16499, 16699),
+  "TKN-PHN-005": cp(9999, 10199, 10499, 10749),
+
+  "TKN-LPT-001": cp(25499, 25999, 26499, 26999),
+  "TKN-LPT-002": cp(39499, 39999, 40799, 41299),
+  "TKN-LPT-003": cp(43999, 44999, 45999, 46999),
+  "TKN-LPT-004": cp(21499, 21999, 22499, 22999),
+  "TKN-LPT-005": cp(16999, 17299, 17699, 18199),
+
+  "TKN-TV-001": cp(27499, 27999, 28499, 28999),
+  "TKN-TV-002": cp(40999, 41999, 42999, 43999),
+  "TKN-TV-003": cp(23499, 23999, 24499, 24999),
+  "TKN-TV-004": cp(19999, 20499, 20999, 21499),
+  "TKN-TV-005": cp(11999, 12499, 12999, 13499),
+
+  "TKN-SDA-001": cp(29999, 30999, 31999, 32999),
+  "TKN-SDA-002": cp(20999, 21499, 21999, 22499),
+  "TKN-SDA-003": cp(15499, 15999, 16499, 16999),
+  "TKN-SDA-004": cp(3499, 3599, 3699, 3899),
+  "TKN-SDA-005": cp(3999, 4099, 4199, 4399),
+};
+
+==================================================
+FILE: src/lib/data/mock-events.ts
+==================================================
+
+import type { FunnelMetrics } from "@/src/types/sku.types";
+
+function funnel(
+  skuId: string,
+  pdpViews: number,
+  addToCart: number,
+  purchases: number,
+  cartAbandonRate: number,
+  avgSessionDuration: number,
+  abandonEvents: number,
+): FunnelMetrics {
+  return {
+    skuId,
+    pdpViews,
+    addToCart,
+    purchases,
+    cartAbandonRate,
+    avgSessionDuration,
+    abandonEvents,
+  };
+}
+
+export const MOCK_FUNNEL: Record<string, FunnelMetrics> = {
+  "TKN-PHN-001": funnel("TKN-PHN-001", 5200, 1180, 496, 0.58, 72, 684),
+  "TKN-PHN-002": funnel("TKN-PHN-002", 6100, 1460, 774, 0.47, 86, 686),
+  "TKN-PHN-003": funnel("TKN-PHN-003", 4300, 990, 426, 0.57, 63, 564),
+  "TKN-PHN-004": funnel("TKN-PHN-004", 2800, 515, 167, 0.68, 49, 348),
+  "TKN-PHN-005": funnel("TKN-PHN-005", 2400, 260, 58, 0.78, 28, 202),
+
+  "TKN-LPT-001": funnel("TKN-LPT-001", 3100, 520, 184, 0.65, 61, 336),
+  "TKN-LPT-002": funnel("TKN-LPT-002", 3900, 720, 360, 0.5, 81, 360),
+  "TKN-LPT-003": funnel("TKN-LPT-003", 2700, 510, 189, 0.63, 74, 321),
+  "TKN-LPT-004": funnel("TKN-LPT-004", 2200, 315, 82, 0.74, 42, 233),
+  "TKN-LPT-005": funnel("TKN-LPT-005", 1850, 190, 42, 0.78, 30, 148),
+
+  "TKN-TV-001": funnel("TKN-TV-001", 2500, 420, 147, 0.65, 59, 273),
+  "TKN-TV-002": funnel("TKN-TV-002", 2950, 560, 258, 0.54, 78, 302),
+  "TKN-TV-003": funnel("TKN-TV-003", 2100, 360, 130, 0.64, 62, 230),
+  "TKN-TV-004": funnel("TKN-TV-004", 1900, 275, 80, 0.71, 45, 195),
+  "TKN-TV-005": funnel("TKN-TV-005", 1600, 150, 31, 0.79, 27, 119),
+
+  "TKN-SDA-001": funnel("TKN-SDA-001", 3200, 770, 308, 0.6, 70, 462),
+  "TKN-SDA-002": funnel("TKN-SDA-002", 1700, 405, 202, 0.5, 76, 203),
+  "TKN-SDA-003": funnel("TKN-SDA-003", 2600, 620, 285, 0.54, 69, 335),
+  "TKN-SDA-004": funnel("TKN-SDA-004", 1350, 230, 74, 0.68, 44, 156),
+  "TKN-SDA-005": funnel("TKN-SDA-005", 1200, 128, 24, 0.81, 25, 104),
+};
+
+==================================================
+FILE: src/lib/agents/price.ts
+==================================================
+
+import {
+  AgentModelOutputSchema,
+  type AgentResult,
+} from "@/src/types/agent.types";
+import { skuRepo, type createSkuRepo } from "@/src/lib/repositories/sku.repo";
+import {
+  pricesRepo,
+  type createPricesRepo,
+} from "@/src/lib/repositories/prices.repo";
+import {
+  getDurationMs,
+  createAgentFailureResult,
+  getDefaultAgentGenerateObject,
+  getAgentModel,
+} from "@/src/lib/agents/shared";
+import { PRICE_SYSTEM_PROMPT } from "@/src/lib/agents/prompts";
+
+type SkuRepo = ReturnType<typeof createSkuRepo>;
+type PricesRepo = ReturnType<typeof createPricesRepo>;
+
+interface CreatePriceAgentDeps {
+  generateObject?: ReturnType<typeof getDefaultAgentGenerateObject>;
+  skuRepository?: SkuRepo;
+  pricesRepository?: PricesRepo;
+}
+
+function buildPriceSummary(currentPrice: number, competitorPrices: number[]) {
+  if (competitorPrices.length === 0) {
+    return {
+      averagePrice: null,
+      minPrice: null,
+      maxPrice: null,
+      deltaFromAverage: null,
+      deltaPercent: null,
+      suggestedPrice: null,
+      competitorCount: 0,
+    };
+  }
+
+  const averagePrice =
+    competitorPrices.reduce((sum, price) => sum + price, 0) /
+    competitorPrices.length;
+  const minPrice = Math.min(...competitorPrices);
+  const maxPrice = Math.max(...competitorPrices);
+  const deltaFromAverage = currentPrice - averagePrice;
+  const deltaPercent =
+    averagePrice > 0 ? (deltaFromAverage / averagePrice) * 100 : 0;
+  const suggestedPrice = Math.round((averagePrice + minPrice) / 2);
+
+  return {
+    averagePrice: Math.round(averagePrice * 100) / 100,
+    minPrice,
+    maxPrice,
+    deltaFromAverage: Math.round(deltaFromAverage * 100) / 100,
+    deltaPercent: Math.round(deltaPercent * 100) / 100,
+    suggestedPrice,
+    competitorCount: competitorPrices.length,
+  };
+}
+
+export function createPriceAgent({
+  generateObject = getDefaultAgentGenerateObject(),
+  skuRepository = skuRepo,
+  pricesRepository = pricesRepo,
+}: CreatePriceAgentDeps = {}) {
+  return async function runPriceAgent(
+    skuId: string,
+    productName: string,
+  ): Promise<AgentResult> {
+    const startedAt = Date.now();
+
+    try {
+      const [sku, competitorPrices] = await Promise.all([
+        skuRepository.findById(skuId),
+        pricesRepository.findBySkuId(skuId),
+      ]);
+      const summary = buildPriceSummary(
+        sku.price,
+        competitorPrices.map((item) => item.price),
+      );
+      const { object } = await generateObject({
+        model: getAgentModel(),
+        schema: AgentModelOutputSchema,
+        system: PRICE_SYSTEM_PROMPT,
+        prompt: [
+          `${productName} icin fiyat rekabetini analiz et.`,
+          `SKU verisi: ${JSON.stringify(sku)}`,
+          `Rakip fiyatlari: ${JSON.stringify(competitorPrices)}`,
+          `Deterministik pazar ozeti: ${JSON.stringify(summary)}`,
+          "Risk skoru, urun pahali ya da zayif konumlanmis ise ticari riski yansitmali.",
+          "Bir deger onereceksen yukaridaki ozete dayan.",
+        ].join("\n"),
+      });
+
+      return {
+        agentId: "price",
+        ...object,
+        durationMs: getDurationMs(startedAt),
+      };
+    } catch (error) {
+      return createAgentFailureResult("price", error, getDurationMs(startedAt));
+    }
+  };
+}
+
+export const runPriceAgent = createPriceAgent();
